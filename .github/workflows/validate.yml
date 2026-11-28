@@ -150,7 +150,7 @@ jobs:
               body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
               signal: AbortSignal.timeout(15000)
             });
-            if (!response.ok) throw new Error("RPC HTTP request failed");
+            if (!response.ok) throw new Error(`RPC HTTP request failed for ${method}: ${response.status}`);
             const payload = await response.json();
             if (payload.error || payload.result == null) throw new Error("RPC method failed");
             return payload.result;
@@ -179,7 +179,7 @@ jobs:
             }))),
             signal: AbortSignal.timeout(15000)
           });
-          if (!batchResponse.ok) throw new Error("RPC batch HTTP request failed");
+          if (!batchResponse.ok) throw new Error(`RPC batch HTTP request failed: ${batchResponse.status}`);
           const batchPayload = await batchResponse.json();
           if (!Array.isArray(batchPayload) || batchPayload.length !== 2 ||
               batchPayload.some(item => item.error || !item.result?.hash || !item.result?.number)) {
