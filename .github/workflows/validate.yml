@@ -150,7 +150,16 @@ jobs:
               body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
               signal: AbortSignal.timeout(15000)
             });
-            if (!response.ok) throw new Error(`RPC HTTP request failed for ${method}: ${response.status}`);
+            if (!response.ok) {
+              let detail = "";
+              try {
+                const errorPayload = await response.json();
+                if (errorPayload?.error) {
+                  detail = ` (${String(errorPayload.error.code ?? "RPC error")}: ${String(errorPayload.error.message ?? "").slice(0, 160)})`;
+                }
+              } catch {}
+              throw new Error(`RPC HTTP request failed for ${method}: ${response.status}${detail}`);
+            }
             const payload = await response.json();
             if (payload.error || payload.result == null) throw new Error("RPC method failed");
             return payload.result;
@@ -179,7 +188,21 @@ jobs:
             }))),
             signal: AbortSignal.timeout(15000)
           });
-          if (!batchResponse.ok) throw new Error(`RPC batch HTTP request failed: ${batchResponse.status}`);
+          if (!batchResponse.ok) {
+            let detail = "";
+            try {
+              const errorPayload = await batchResponse.json();
+              if (Array.isArray(errorPayload)) {
+                const firstError = errorPayload.find(item => item?.error)?.error;
+                if (firstError) {
+                  detail = ` (${String(firstError.code ?? "RPC error")}: ${String(firstError.message ?? "").slice(0, 160)})`;
+                }
+              } else if (errorPayload?.error) {
+                detail = ` (${String(errorPayload.error.code ?? "RPC error")}: ${String(errorPayload.error.message ?? "").slice(0, 160)})`;
+              }
+            } catch {}
+            throw new Error(`RPC batch HTTP request failed: ${batchResponse.status}${detail}`);
+          }
           const batchPayload = await batchResponse.json();
           if (!Array.isArray(batchPayload) || batchPayload.length !== 2 ||
               batchPayload.some(item => item.error || !item.result?.hash || !item.result?.number)) {
