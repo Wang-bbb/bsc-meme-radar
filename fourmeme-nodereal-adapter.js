@@ -161,7 +161,7 @@ export function createNodeRealFourMemeRpcAdapter({
         address: FOURMEME_TOKEN_MANAGER2_BSC,
         fromBlock: rpcHex(from),
         toBlock: rpcHex(to),
-        topics: [FOURMEME_EVENT_TOPICS]
+        topics: [Object.values(FOURMEME_EVENT_TOPICS)]
       }]);
       if (!Array.isArray(logs)) throw new TypeError("eth_getLogs did not return an array");
       if (logs.length > 500) {
