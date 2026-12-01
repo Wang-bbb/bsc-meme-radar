@@ -80,11 +80,16 @@ test("first enabled run anchors at finalized height and uses bounded collection 
     },
     async collect(options) {
       collectOptions = options;
-      return { status: "ok", fromBlock: "123456", toBlock: "123456", processedBlocks: 1 };
+      return { status: "ok", fromBlock: "123456", toBlock: "123456", cursorBlock: "123456", processedBlocks: 1 };
     },
     now: () => "2026-11-19T00:00:00.000Z"
   });
   assert.equal(result.status, "ok");
+  assert.deepEqual(result.coverage, {
+    status: "current",
+    cursorBlock: "123456",
+    lagBlocks: "0"
+  });
   assert.equal(adapterOptions.timeoutMs, 12000);
   assert.equal(adapterOptions.maxHashLookups, 32);
   assert.equal(adapterOptions.maxBlockSpan, 250);
@@ -101,6 +106,79 @@ test("first enabled run anchors at finalized height and uses bounded collection 
   assert.equal(persistedStatus.collection.fromBlock, "123456");
   assert.equal(persistedStatus.collection.toBlock, "123456");
   assert.equal(persistedStatus.collection.processedBlocks, 1);
+});
+
+test("reports finalized coverage lag when a bounded collection cursor trails finality", async () => {
+  const kv = new MemoryKV();
+  kv.data.set(START_BLOCK_KEY, "500");
+  const result = await runFourMemeShadowSchedule({
+    FOURMEME_SHADOW_ENABLED: "true",
+    NODEREAL_RPC_URL: "https://example.invalid/secret",
+    RADAR_KV: kv
+  }, {
+    createAdapter() {
+      return {
+        getFinalizedBlockNumber: async () => "1000",
+        getBlockHashes: async () => ({}),
+        getLogs: async () => []
+      };
+    },
+    async collect(options) {
+      assert.equal(options.maxBlocksPerRun, 250);
+      return {
+        status: "ok",
+        fromBlock: "501",
+        toBlock: "750",
+        cursorBlock: "750",
+        processedBlocks: 250
+      };
+    },
+    now: () => "2026-11-19T00:10:00.000Z"
+  });
+  assert.deepEqual(result.coverage, {
+    status: "lagging",
+    cursorBlock: "750",
+    lagBlocks: "250"
+  });
+  const persistedStatus = JSON.parse(await kv.get(STATUS_KEY));
+  assert.deepEqual(persistedStatus.coverage, result.coverage);
+});
+
+test("does not claim current coverage when the collector omits or invalidates its cursor", async () => {
+  async function runWithCursor(cursorBlock) {
+    const kv = new MemoryKV();
+    kv.data.set(START_BLOCK_KEY, "500");
+    return runFourMemeShadowSchedule({
+      FOURMEME_SHADOW_ENABLED: "true",
+      NODEREAL_RPC_URL: "https://example.invalid/secret",
+      RADAR_KV: kv
+    }, {
+      createAdapter() {
+        return {
+          getFinalizedBlockNumber: async () => "1000",
+          getBlockHashes: async () => ({}),
+          getLogs: async () => []
+        };
+      },
+      async collect() {
+        return {
+          status: "ok",
+          ...(cursorBlock === undefined ? {} : { cursorBlock }),
+          processedBlocks: 250
+        };
+      }
+    });
+  }
+  assert.deepEqual((await runWithCursor(undefined)).coverage, {
+    status: "unknown",
+    cursorBlock: null,
+    lagBlocks: null
+  });
+  assert.deepEqual((await runWithCursor("1001")).coverage, {
+    status: "invalid",
+    cursorBlock: "1001",
+    lagBlocks: null
+  });
 });
 
 test("observer retries smaller ranges when the RPC adapter 500-log cap is hit", async () => {
