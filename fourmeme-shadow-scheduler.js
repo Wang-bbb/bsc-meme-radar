@@ -35,6 +35,24 @@ async function writeStatus(kv, value) {
   }
 }
 
+function buildCoverage(finalizedHeight, collection) {
+  const cursorBlock = collection?.cursorBlock;
+  if (typeof cursorBlock !== "string" || !/^(0|[1-9][0-9]*)$/.test(cursorBlock)) {
+    return { status: "unknown", cursorBlock: null, lagBlocks: null };
+  }
+  const finalized = BigInt(finalizedHeight);
+  const cursor = BigInt(cursorBlock);
+  if (cursor > finalized) {
+    return { status: "invalid", cursorBlock, lagBlocks: null };
+  }
+  const lag = finalized - cursor;
+  return {
+    status: lag === 0n ? "current" : "lagging",
+    cursorBlock,
+    lagBlocks: lag.toString()
+  };
+}
+
 export async function readFourMemeShadowStatus(kv, enabled, nowMs = Date.now()) {
   const active = enabled === true;
   // Disabled status checks must not touch KV; the feature's off state is
@@ -157,12 +175,14 @@ export async function runFourMemeShadowSchedule(env, dependencies = {}) {
           blocksPerKvChunk: 250,
           now
         });
+        const coverage = buildCoverage(finalizedHeight, collection);
         const result = {
           status: collection.status,
           enabled: true,
           updatedAt: now(),
           startBlock: String(startBlock),
           finalizedBlock: finalizedHeight,
+          coverage,
           maxBlocksPerRun,
           collection
         };
