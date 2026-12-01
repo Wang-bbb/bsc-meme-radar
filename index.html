@@ -34,6 +34,7 @@ button,select{background:#1a2940;color:#edf4ff;border:1px solid #33445f;border-r
 <h2 class="section-title">Four.meme · 独立只读观察</h2>
 <div class="card" id="fourmeme-status-card">
   <div class="row"><strong>链上观察器状态</strong><button id="fourmeme-refresh" type="button">刷新状态</button></div>
+  <div class="muted" style="margin-top:6px">此面板只读取状态，不会手动触发采集；实际采集由 Worker 定时任务控制。</div>
   <div id="fourmeme-status-detail" class="muted" style="margin-top:8px">正在读取 Worker 状态…</div>
 </div>
 <h2 class="section-title">通过安全筛查 · 早期候选</h2><div id="cards" class="cards"><div class="empty">点击「刷新扫描」查看新池。</div></div><h2 class="section-title">待复核 · 不进入候选排名</h2><div id="review-cards" class="cards"><div class="empty">安全数据缺失或风险待人工复核的代币会显示在这里。</div></div><h2 class="section-title">高危拦截 · 已排除候选</h2><div id="blocked-cards" class="cards"><div class="empty">检测到明确高危信号的代币会显示在这里，不会进入候选名单。</div></div>
@@ -520,9 +521,19 @@ async function refreshFourMemeStatus(){
     }
     const stamp=data.updatedAt||data.lastRunAt||"";
     const collection=data.collection||{};
+    const coverage=data.coverage||{};
+    const coverageLabels={
+      current:"已追平最终确认高度",
+      lagging:"落后：尚未覆盖全部最终确认区块",
+      invalid:"游标异常，覆盖范围无效",
+      unknown:"未知：不能视为完整覆盖"
+    };
     const summary=[
       "状态："+String(data.status||"unknown"),
       data.finalizedBlock!=null?"最终确认区块："+String(data.finalizedBlock):"",
+      coverage.cursorBlock!=null?"采集游标："+String(coverage.cursorBlock):"采集游标：未知",
+      coverage.lagBlocks!=null?"落后区块："+String(coverage.lagBlocks):"",
+      "覆盖："+String(coverageLabels[coverage.status]||"未知：不能视为完整覆盖"),
       collection.processedBlocks!=null?"本轮处理区块："+String(collection.processedBlocks):"",
       collection.receivedLogs!=null?"读取日志："+String(collection.receivedLogs):"",
       collection.storedEvents!=null?"保存事件："+String(collection.storedEvents):"",
